@@ -282,7 +282,12 @@ class CachePage {
 
 class SimInstructionBase : public InstructionBase {
  public:
-  Type InstructionType() const { return type_; }
+  // Only the checks of the field accessors and the dispatch of the 16-bit
+  // instructions need the type, so it is not kept but derived from the bits.
+  Type InstructionType() const {
+    return IsShortInstruction() ? RvcOpcodeType(operand_)
+                                : BaseOpcodeType(operand_);
+  }
   inline Instruction* instr() const { return instr_; }
   inline int32_t operand() const { return operand_; }
 
@@ -290,21 +295,17 @@ class SimInstructionBase : public InstructionBase {
   // half cleared for a 16-bit instruction, so a field read needs no test of
   // the instruction size.
   inline Instr InstructionBits() const { return operand_; }
-  inline uint8_t InstructionSize() const { return size_; }
   inline int Bit(int nr) const { return (InstructionBits() >> nr) & 1; }
   inline int Bits(int hi, int lo) const {
     return (InstructionBits() >> lo) & ((2U << (hi - lo)) - 1);
   }
 
  protected:
-  SimInstructionBase()
-      : operand_(-1), instr_(nullptr), type_(kUnsupported), size_(0) {}
+  SimInstructionBase() : operand_(-1), instr_(nullptr) {}
   explicit SimInstructionBase(Instruction* instr) {}
 
   int32_t operand_;
   Instruction* instr_;
-  Type type_;
-  uint8_t size_;
 
  private:
   DISALLOW_ASSIGN(SimInstructionBase);
@@ -312,29 +313,27 @@ class SimInstructionBase : public InstructionBase {
 
 class SimInstruction : public InstructionGetters<SimInstructionBase> {
  public:
-  // The encoding types of the 32-bit instructions by major opcode bits 6..2.
-  static constexpr auto kBaseOpcodeTypes = [] {
-    std::array<Type, 32> types{};
-    for (Instr i = 0; i < 32; i++) types[i] = BaseOpcodeType((i << 2) | 3);
-    return types;
-  }();
-
   SimInstruction() {}
 
   explicit SimInstruction(Instruction* instr) { *this = instr; }
 
-  V8_INLINE SimInstruction& operator=(Instruction* instr) {
+  // Set the instruction when its size is already known.
+  V8_INLINE void SetShortInstruction(Instruction* instr) {
+    DCHECK(instr->IsShortInstruction());
     instr_ = instr;
-    // Test the size of the instruction only once: the bits to read and the
-    // way to find the type both follow from it.
+    operand_ = 0x0000FFFF & (*reinterpret_cast<const ShortInstr*>(instr));
+  }
+  V8_INLINE void SetFullInstruction(Instruction* instr) {
+    DCHECK(!instr->IsShortInstruction());
+    instr_ = instr;
+    operand_ = *reinterpret_cast<const Instr*>(instr);
+  }
+
+  V8_INLINE SimInstruction& operator=(Instruction* instr) {
     if (instr->IsShortInstruction()) {
-      size_ = kShortInstrSize;
-      operand_ = 0x0000FFFF & (*reinterpret_cast<const ShortInstr*>(instr));
-      type_ = RvcOpcodeType(operand_);
+      SetShortInstruction(instr);
     } else {
-      size_ = kInstrSize;
-      operand_ = *reinterpret_cast<const Instr*>(instr);
-      type_ = kBaseOpcodeTypes[(operand_ & kBaseOpcodeMask) >> 2];
+      SetFullInstruction(instr);
     }
     DCHECK(reinterpret_cast<void*>(&operand_) == this);
     return *this;

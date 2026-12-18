@@ -9456,12 +9456,12 @@ void Simulator::DecodeVType() {
 // Executes the current instruction, without the debugging checks.
 V8_INLINE void Simulator::DecodeInstruction(Instruction* instr) {
   pc_modified_ = false;
-  instr_ = instr;
   // The 16-bit and the 32-bit instructions are dispatched separately: each
-  // switch then only has to tell apart the types of its own size, and the
-  // size of the instruction is a constant where the pc is advanced.
-  if (instr_.InstructionSize() == kShortInstrSize) {
-    switch (instr_.InstructionType()) {
+  // switch then only has to tell apart the instructions of its own size, and
+  // the size of the instruction is a constant where the pc is advanced.
+  if (instr->IsShortInstruction()) {
+    instr_.SetShortInstruction(instr);
+    switch (RvcOpcodeType(instr_.InstructionBits())) {
       case Instruction::kCRType:
         DecodeCRType();
         break;
@@ -9510,6 +9510,7 @@ V8_INLINE void Simulator::DecodeInstruction(Instruction* instr) {
     Decoder();                                              \
     break;
   // The two lowest bits of the opcode are set in every 32-bit instruction.
+  instr_.SetFullInstruction(instr);
   const Instr bits = instr_.InstructionBits();
   switch ((bits & kBaseOpcodeMask) >> 2) {
     DECODE_OPCODE(LOAD, kIType, DecodeRVIType)
