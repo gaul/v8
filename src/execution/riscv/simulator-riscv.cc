@@ -6443,6 +6443,7 @@ V8_INLINE void Simulator::DecodeRVIType() {
     }
     default: {
 #ifdef CAN_USE_RVV_INSTRUCTIONS
+      set_vill_ignore(false);
       if (!DecodeRvvVL()) {
         UNSUPPORTED();
       }
@@ -6501,6 +6502,7 @@ V8_INLINE void Simulator::DecodeRVSType() {
     }
     default:
 #ifdef CAN_USE_RVV_INSTRUCTIONS
+      set_vill_ignore(false);
       if (!DecodeRvvVS()) {
         UNSUPPORTED();
       }
@@ -9328,6 +9330,7 @@ void Simulator::DecodeRvvFVF() {
   }
 }
 void Simulator::DecodeVType() {
+  set_vill_ignore(false);
   switch (instr_.InstructionBits() & (kFunct3Mask | kBaseOpcodeMask)) {
     case OP_IVV:
       DecodeRvvIVV();
@@ -9444,9 +9447,6 @@ void Simulator::DecodeVType() {
 // Executes the current instruction, without the debugging checks.
 V8_INLINE void Simulator::DecodeInstruction(Instruction* instr) {
   pc_modified_ = false;
-#ifdef CAN_USE_RVV_INSTRUCTIONS
-  set_vill_ignore(false);
-#endif
   instr_ = instr;
   switch (instr_.InstructionType()) {
     case Instruction::kRType:
